@@ -169,6 +169,7 @@
       <div class="timeline console-log" id="timeline" role="log"
           data-session-id="{{.Session.ID}}"
           data-session-kind="{{.Session.Kind}}"
+          data-session-label="{{.Session.Label}}"
           data-live="{{if .Live}}true{{else}}false{{end}}"
           data-started-at="{{.Session.StartedAt.Format "2006-01-02T15:04:05Z07:00"}}">
         <div class="timeline-empty" id="timeline-empty"><span class="icon" aria-hidden="true">progress_activity</span> Loading the session…</div>

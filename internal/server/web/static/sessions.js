@@ -15,6 +15,7 @@
   var scroll = document.getElementById("console-scroll");
   var sessionId = timeline.dataset.sessionId;
   var sessionKind = timeline.dataset.sessionKind || "REVIEW";
+  var sessionLabel = timeline.dataset.sessionLabel || "";
   var startedAt = Date.parse(timeline.dataset.startedAt) || Date.now();
 
   var statusBadge = document.getElementById("session-status");
@@ -471,6 +472,16 @@
     var streamed = block.body.textContent;
     var value = content || streamed;
     block.body.replaceChildren();
+    block.body.classList.remove("markdown", "report-body");
+    if (sessionKind === "SUBAGENT") {
+      var report = subagentReport(value);
+      if (report) {
+        block.body.classList.add("report-body");
+        block.body.append(report);
+        activeOutput = null;
+        return;
+      }
+    }
     block.body.classList.add("markdown");
     if (window.RumilMarkdown) {
       block.body.innerHTML = window.RumilMarkdown.render(value);
@@ -480,6 +491,212 @@
     // The message is final. A later tool content event gets its own block
     // instead of appending raw text to the rendered one.
     activeOutput = null;
+  }
+
+  // A child is asked to answer with one JSON envelope. Rendering the raw object
+  // hides the report, so build readable rows from it. Every string stays text:
+  // the child's report is untrusted model output.
+  function subagentReport(value) {
+    var raw = String(value || "").trim();
+    var fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenced) {
+      raw = fenced[1].trim();
+    }
+    var start = raw.indexOf("{");
+    var end = raw.lastIndexOf("}");
+    if (start < 0 || end <= start) {
+      return null;
+    }
+    var envelope = parsed(raw.slice(start, end + 1));
+    if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
+      return null;
+    }
+    var verification = Array.isArray(envelope.verdicts) ||
+      Array.isArray(envelope.additional_findings) ||
+      typeof envelope.coverage_notes === "string";
+    if (!verification && !Array.isArray(envelope.findings) && !Array.isArray(envelope.files_reviewed)) {
+      return null;
+    }
+    return buildReport(envelope, verification);
+  }
+
+  function buildReport(envelope, verification) {
+    var root = document.createElement("div");
+    root.className = "report";
+
+    var verdicts = Array.isArray(envelope.verdicts) ? envelope.verdicts : [];
+    var additional = Array.isArray(envelope.additional_findings) ? envelope.additional_findings : [];
+    var findings = Array.isArray(envelope.findings) ? envelope.findings : [];
+    var files = Array.isArray(envelope.files_reviewed) ? envelope.files_reviewed : [];
+
+    var kept = 0;
+    var dropped = 0;
+    verdicts.forEach(function (verdict) {
+      if (verdict && String(verdict.verdict || "").toLowerCase() === "drop") {
+        dropped++;
+      } else if (verdict) {
+        kept++;
+      }
+    });
+
+    var head = document.createElement("div");
+    head.className = "report-head";
+    var verifier = verification || sessionLabel === "verification";
+    var glyph = span("glyph", verifier ? "verified" : "fact_check");
+    glyph.setAttribute("aria-hidden", "true");
+    head.append(glyph, span("report-title", verifier ? "Verification report" : "Reviewer report"));
+
+    var meta = [];
+    if (verdicts.length) {
+      meta.push(count(kept, "finding") + " kept");
+      if (dropped) {
+        meta.push(count(dropped, "finding") + " dropped");
+      }
+    }
+    if (additional.length) {
+      meta.push(count(additional.length, "finding") + " added");
+    }
+    if (findings.length) {
+      meta.push(count(findings.length, "finding"));
+    }
+    if (files.length) {
+      meta.push(count(files.length, "file") + " reviewed");
+    }
+    head.append(span("report-meta", meta.length ? meta.join(" · ") : "Nothing to report"));
+    root.append(head);
+
+    if (verdicts.length) {
+      root.append(span("report-subtitle", "Verdicts"));
+      var verdictList = document.createElement("div");
+      verdictList.className = "report-list";
+      verdicts.forEach(function (verdict, index) {
+        if (!verdict) {
+          return;
+        }
+        var item = document.createElement("div");
+        item.className = "report-item";
+        var row = document.createElement("div");
+        row.className = "report-item-head";
+        var drop = String(verdict.verdict || "").toLowerCase() === "drop";
+        row.append(span("report-verdict " + (drop ? "drop" : "keep"), drop ? "Drop" : "Keep"));
+        var target = Number(verdict.index);
+        row.append(span("report-loc", "finding " + ((isNaN(target) ? index : target) + 1)));
+        item.append(row);
+        if (verdict.reason) {
+          item.append(paragraph("report-body", verdict.reason));
+        }
+        if (verdict.revised_body) {
+          var revised = document.createElement("div");
+          revised.className = "report-revised";
+          revised.append(span("report-label", "Revised body"));
+          revised.append(paragraph("report-body", verdict.revised_body));
+          item.append(revised);
+        }
+        verdictList.append(item);
+      });
+      root.append(verdictList);
+    }
+
+    appendFindings(root, verification ? "Additional findings" : "Findings", additional);
+    appendFindings(root, "Findings", findings);
+
+    if (files.length) {
+      var filesBox = document.createElement("details");
+      filesBox.className = "report-files";
+      var summary = document.createElement("summary");
+      summary.textContent = count(files.length, "file") + " reviewed";
+      filesBox.append(summary);
+      var fileList = document.createElement("ul");
+      files.forEach(function (file) {
+        var item = document.createElement("li");
+        item.textContent = String(file);
+        fileList.append(item);
+      });
+      filesBox.append(fileList);
+      root.append(filesBox);
+    }
+
+    if (envelope.coverage_notes) {
+      root.append(noteBlock("Coverage", envelope.coverage_notes));
+    }
+    if (envelope.notes) {
+      root.append(noteBlock("Notes", envelope.notes));
+    }
+    return root;
+  }
+
+  function appendFindings(root, title, findings) {
+    if (!findings.length) {
+      return;
+    }
+    root.append(span("report-subtitle", title));
+    var list = document.createElement("div");
+    list.className = "report-list";
+    findings.forEach(function (finding) {
+      if (!finding) {
+        return;
+      }
+      list.append(findingRow(finding));
+    });
+    root.append(list);
+  }
+
+  function findingRow(finding) {
+    var item = document.createElement("div");
+    item.className = "report-item";
+
+    var head = document.createElement("div");
+    head.className = "report-item-head";
+    if (finding.severity) {
+      head.append(span("report-sev " + severityClass(finding.severity), String(finding.severity)));
+    }
+    var location = String(finding.path || "");
+    if (finding.line !== undefined && finding.line !== null && finding.line !== "") {
+      location += ":" + finding.line;
+    }
+    if (location) {
+      head.append(span("report-loc", location));
+    }
+    if (finding.title) {
+      head.append(span("report-item-title", String(finding.title)));
+    }
+    item.append(head);
+
+    if (finding.body) {
+      item.append(paragraph("report-body", finding.body));
+    }
+    if (finding.evidence) {
+      var evidence = document.createElement("div");
+      evidence.className = "report-evidence";
+      evidence.append(span("report-label", "Evidence"));
+      evidence.append(paragraph("report-body", finding.evidence));
+      item.append(evidence);
+    }
+    return item;
+  }
+
+  function severityClass(value) {
+    var severity = String(value || "").toLowerCase();
+    if (severity === "critical" || severity === "high" || severity === "medium" ||
+        severity === "low" || severity === "info") {
+      return severity;
+    }
+    return "info";
+  }
+
+  function noteBlock(label, value) {
+    var block = document.createElement("div");
+    block.className = "report-note";
+    block.append(span("report-label", label));
+    block.append(paragraph("report-body", value));
+    return block;
+  }
+
+  function paragraph(className, value) {
+    var node = document.createElement("p");
+    node.className = className;
+    node.textContent = String(value);
+    return node;
   }
 
   function toolCard(payload) {

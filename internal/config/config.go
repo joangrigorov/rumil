@@ -616,7 +616,8 @@ type Subagents struct {
 	// MaxTurns bounds the model steps one child may take. The fleet enforces
 	// it, because kit's in-process subagent has no step option.
 	MaxTurns int `yaml:"max_turns"`
-	// Timeout bounds one child. Empty uses DefaultSubagentTimeout.
+	// Timeout bounds one child. Empty uses DefaultSubagentTimeout; "0" runs
+	// until the review's own job timeout.
 	Timeout string `yaml:"timeout"`
 	// Model overrides the leader's model for children. Empty inherits it; a
 	// bare name is served by the leader's provider.
@@ -694,8 +695,8 @@ func (s Subagents) validate() error {
 		if err != nil {
 			return fmt.Errorf("review.subagents.timeout must be a duration such as \"5m\", got %q: %w", s.Timeout, err)
 		}
-		if timeout <= 0 {
-			return fmt.Errorf("review.subagents.timeout must be positive, got %q", s.Timeout)
+		if timeout < 0 {
+			return fmt.Errorf("review.subagents.timeout must be zero or positive, got %q", s.Timeout)
 		}
 	}
 	if s.Model != "" && strings.TrimSpace(s.Model) == "" {

@@ -397,6 +397,83 @@ func TestFleetVerificationGateRefusesOnceThenNamesTheFailure(t *testing.T) {
 	}
 }
 
+// A zero child timeout means the review's own job deadline is the only bound.
+// kit still needs a positive value, so it receives one past any job timeout.
+func TestChildTimeoutRunsUntilTheJobWhenZero(t *testing.T) {
+	cases := []struct {
+		name    string
+		timeout string
+		want    time.Duration
+	}{
+		{name: "zero uses the job budget", timeout: "0", want: subagentTimeoutUnbounded},
+		{name: "empty uses the default", timeout: "", want: config.DefaultSubagentTimeout},
+		{name: "configured cap", timeout: "10m", want: 10 * time.Minute},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fleet{cfg: config.Subagents{Timeout: tc.timeout}}
+			if got := f.childTimeout(); got != tc.want {
+				t.Errorf("childTimeout() = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// Verification is one attempt. A second call after a failure would rebuild the
+// same work from scratch, and a second call after a pass has nothing to do.
+func TestFleetRefusesASecondVerificationRun(t *testing.T) {
+	findings := []any{map[string]any{"path": "main.go", "line": 13, "body": "unchecked"}}
+
+	t.Run("after a failure", func(t *testing.T) {
+		f := &fleet{
+			cfg:          config.Subagents{MaxRuns: 2},
+			verifyFailed: true,
+			verifyErr:    "context deadline exceeded",
+		}
+		_, err := f.verify(context.Background(), map[string]any{"findings": findings})
+		if err == nil || !strings.Contains(err.Error(), "already failed") ||
+			!strings.Contains(err.Error(), "context deadline exceeded") {
+			t.Fatalf("verify = %v, want the earlier failure named", err)
+		}
+	})
+
+	t.Run("after a pass", func(t *testing.T) {
+		f := &fleet{cfg: config.Subagents{MaxRuns: 2}, verified: true}
+		_, err := f.verify(context.Background(), map[string]any{"findings": findings})
+		if err == nil || !strings.Contains(err.Error(), "already passed") {
+			t.Fatalf("verify = %v, want the completed verification named", err)
+		}
+	})
+}
+
+// Once verification has failed, submit names the gap immediately. Nudging the
+// leader first would invite the retry this change exists to prevent.
+func TestFleetVerificationGateDoesNotNudgeAfterAFailedRun(t *testing.T) {
+	f := &fleet{
+		cfg: config.Subagents{
+			MaxConcurrency:  1,
+			MaxRuns:         2,
+			MaxTurns:        2,
+			Verify:          ptr(true),
+			RequireCoverage: ptr(false),
+		},
+		knownPath:    map[string]struct{}{"main.go": {}},
+		assigned:     map[string]string{"main.go": "main"},
+		skipped:      map[string]string{},
+		ignored:      func(string) bool { return false },
+		verifyFailed: true,
+		verifyErr:    "context deadline exceeded",
+	}
+
+	note, err := f.beforeSubmit()
+	if err != nil {
+		t.Fatalf("beforeSubmit returned error: %v", err)
+	}
+	if !strings.Contains(note, "Verification: unavailable") || !strings.Contains(note, "context deadline exceeded") {
+		t.Errorf("note = %q, want the failure named on the first submit", note)
+	}
+}
+
 func TestFleetIsOfferedOnlyWhenEnabledAndLargeEnough(t *testing.T) {
 	cases := []struct {
 		name   string

@@ -44,7 +44,7 @@ review:
   #   max_concurrency: 3          # children running at once
   #   max_runs: 8                 # children per review, verification included
   #   max_turns: 50               # model steps per child
-  #   timeout: "5m"               # one child
+  #   timeout: "5m"               # one child; "0" runs until worker.job_timeout
   #   model: ""                   # empty inherits the leader's model
   #   verify: true                # require a verification pass before submitting
   #   require_coverage: true      # refuse the first submit that leaves changed files unassigned
