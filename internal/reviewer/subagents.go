@@ -28,6 +28,10 @@ const (
 	subagentTaskCap   = 4 << 10
 	subagentLabelCap  = 80
 	maxMissingListed  = 20
+	// subagentTimeoutUnbounded replaces a zero timeout so kit receives a
+	// positive value. Cancellation from the parent job context is the real
+	// bound.
+	subagentTimeoutUnbounded = time.Duration(1<<63 - 1)
 )
 
 // SubagentSpec is what a subagent row records when it starts.
@@ -157,6 +161,7 @@ type fleet struct {
 	runs          int
 	ordinal       int
 	verified      bool
+	verifyFailed  bool
 	verifyErr     string
 	coverageNudge bool
 	verifyNudge   bool
@@ -214,6 +219,17 @@ const subagentCancelPoll = 250 * time.Millisecond
 // cancellation source (the CLI and tests) never stops.
 func (f *fleet) stopped() bool {
 	return f.cancelled != nil && f.cancelled()
+}
+
+// childTimeout is the per-child budget kit receives. A configured zero means
+// no child-level cap, so it becomes a value past any job timeout; the parent
+// context's deadline still ends the child with the job.
+func (f *fleet) childTimeout() time.Duration {
+	timeout := f.cfg.TimeoutOrDefault()
+	if timeout <= 0 {
+		return subagentTimeoutUnbounded
+	}
+	return timeout
 }
 
 // stopOnCancel closes stop as soon as the review is cancelled, which aborts
@@ -542,6 +558,15 @@ func (f *fleet) verify(ctx context.Context, args map[string]any) (string, error)
 	}
 
 	f.mu.Lock()
+	if f.verified {
+		f.mu.Unlock()
+		return "", errors.New("verification already passed; submit the review")
+	}
+	if f.verifyFailed {
+		cause := f.verifyErr
+		f.mu.Unlock()
+		return "", fmt.Errorf("verification already failed (%s); submit with that gap named in the summary instead of running it again", cause)
+	}
 	if f.runs+1 > f.cfg.MaxRuns {
 		f.mu.Unlock()
 		return "", fmt.Errorf("the subagent run budget is %d for this review and no run remains for verification", f.cfg.MaxRuns)
@@ -568,8 +593,10 @@ func (f *fleet) verify(ctx context.Context, args map[string]any) (string, error)
 	f.mu.Lock()
 	if outcome.Status == "SUCCEEDED" {
 		f.verified = true
+		f.verifyFailed = false
 		f.verifyErr = ""
 	} else {
+		f.verifyFailed = true
 		f.verifyErr = outcome.Error
 	}
 	f.mu.Unlock()
@@ -735,6 +762,7 @@ func (f *fleet) runChild(parentCtx context.Context, task childTask) childOutcome
 		runErr   error
 		usage    Usage
 	)
+	timeout := f.childTimeout()
 	if f.session == nil {
 		runErr = errors.New("the review session is not ready for subagents")
 	} else {
@@ -748,7 +776,7 @@ func (f *fleet) runChild(parentCtx context.Context, task childTask) childOutcome
 				Model:        f.cfg.Model,
 				Tools:        childTools,
 				NoSession:    true,
-				Timeout:      f.cfg.TimeoutOrDefault(),
+				Timeout:      timeout,
 				OnEvent:      onEvent,
 			})
 			runErr = err
@@ -910,15 +938,21 @@ func (f *fleet) beforeSubmit() (string, error) {
 		}
 	}
 	if f.cfg.VerifyEnabled() && !f.verified {
-		if !f.verifyNudge {
-			f.verifyNudge = true
-			return "", errors.New("call verify_review with your candidate findings before submit_pr_review")
-		}
 		cause := f.verifyErr
 		if cause == "" {
 			cause = "the verification pass did not run"
 		}
-		notes = append(notes, "Verification: unavailable ("+cause+").")
+		switch {
+		case f.verifyFailed:
+			// The leader already tried. A retry would rebuild the same work
+			// from scratch and pay for it twice.
+			notes = append(notes, "Verification: unavailable ("+cause+").")
+		case !f.verifyNudge:
+			f.verifyNudge = true
+			return "", errors.New("call verify_review with your candidate findings before submit_pr_review")
+		default:
+			notes = append(notes, "Verification: unavailable ("+cause+").")
+		}
 	}
 	return strings.Join(notes, "\n"), nil
 }

@@ -3261,6 +3261,177 @@ body[data-thinking="off"] .thinking {
   font-weight: 500;
 }
 
+/* ---- subagent reports -------------------------------------------------- */
+
+.output-text.report-body {
+  white-space: normal;
+}
+
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.report-head .glyph {
+  color: var(--primary);
+  font-family: "Material Symbols Outlined";
+  font-size: 18px;
+  line-height: 1;
+  font-feature-settings: "liga";
+}
+
+.report-title {
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.report-meta {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.report-subtitle {
+  margin-top: 4px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-container);
+}
+
+.report-item-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.report-sev,
+.report-verdict {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.report-sev.critical,
+.report-sev.high {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.report-sev.medium {
+  background: var(--tertiary-soft);
+  color: var(--tertiary);
+}
+
+.report-sev.low,
+.report-sev.info {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.report-verdict.keep {
+  background: var(--secondary-soft);
+  color: var(--secondary);
+}
+
+.report-verdict.drop {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.report-loc {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.report-item-title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.report-body {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.report-label {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.report-revised,
+.report-evidence,
+.report-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.report-note {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.report-files summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.report-files ul {
+  max-height: 180px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
+}
+
 /* Tool calls */
 .tool {
   border-radius: var(--radius-lg);

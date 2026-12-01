@@ -1400,7 +1400,7 @@ func TestSubagentSettingsValidate(t *testing.T) {
 		{"negative threshold", "    min_changed_files: -1\n", "min_changed_files"},
 		{"unknown mode", "    mode: swarm\n", "mode"},
 		{"bad timeout", "    timeout: \"soon\"\n", "timeout"},
-		{"zero timeout", "    timeout: \"0s\"\n", "timeout"},
+		{"negative timeout", "    timeout: \"-1m\"\n", "timeout"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1448,6 +1448,22 @@ review:
 	}
 	if got := cfg.Review.Subagents.MaxTurns; got != 100000 {
 		t.Errorf("max_turns = %d, want 100000", got)
+	}
+}
+
+func TestZeroSubagentTimeoutMeansTheJobBudget(t *testing.T) {
+	doc := twoChatOneEmbedding + `
+review:
+  subagents:
+    enabled: true
+    timeout: "0"
+`
+	cfg, err := Parse([]byte(doc), "test.yaml")
+	if err != nil {
+		t.Fatalf("Parse returned error: %v", err)
+	}
+	if got := cfg.Review.Subagents.TimeoutOrDefault(); got != 0 {
+		t.Errorf("timeout = %s, want zero for the job budget", got)
 	}
 }
 
