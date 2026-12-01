@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.0.38](https://github.com/joangrigorov/rumil/compare/v0.0.37...v0.0.38) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** bump golang ([#136](https://github.com/joangrigorov/rumil/issues/136)) ([bdfd1a6](https://github.com/joangrigorov/rumil/commit/bdfd1a657bcc3971489b06c22ebc32bbc5fadf49))
+* **deps:** bump the github-actions-dependencies group across 1 directory with 2 updates ([#140](https://github.com/joangrigorov/rumil/issues/140)) ([e59f630](https://github.com/joangrigorov/rumil/commit/e59f630cb23773164390b86008d294f84bcbc895))
+* **deps:** bump the go-dependencies group across 1 directory with 8 updates ([#141](https://github.com/joangrigorov/rumil/issues/141)) ([fe36a36](https://github.com/joangrigorov/rumil/commit/fe36a365c48c710a4bab7c1a7dcfafe2dccc2766))
+* **subagents:** bound verification to one attempt and render reports ([#143](https://github.com/joangrigorov/rumil/issues/143)) ([19737f6](https://github.com/joangrigorov/rumil/commit/19737f62e9060df2c64c7b3bd45eb735e1653c78))
+
 ## [0.0.37](https://github.com/joangrigorov/rumil/compare/v0.0.36...v0.0.37) (2026-11-10)
 
 
